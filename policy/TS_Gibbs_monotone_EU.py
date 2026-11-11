@@ -3,6 +3,7 @@ import scipy.signal
 import scipy.signal.windows
 from scipy.stats import beta as beta_dist
 import cvxpy as cp
+from scipy.optimize import differential_evolution
 
 # Patch older import name for PyMC compatibility
 if not hasattr(scipy.signal, "gaussian"):
@@ -13,7 +14,7 @@ import pytensor.tensor as pt
 import scipy as sc
 import math
 from poibin import PoiBin
-
+from joblib import Parallel, delayed
 class TS_Gibbs_Monotone_EU(): #EU with agent approx model
     def __init__(self,type_arm,
                  num_burnin_sweeps=0,num_sweeps=100,random_scan=True,eps=1e-12,init_sweep_appr='once',**alg):
@@ -104,7 +105,7 @@ class TS_Gibbs_Monotone_EU(): #EU with agent approx model
                 train_model=False
                 if type(self.alg['model_training_appr'])==int:
                     if (info['curr_round']-1)%self.alg['model_training_appr']==0 or info['curr_round']<=self.alg['model_training_max_round_1step'] :
-                        train_model=True
+                        trainå_model=True
                 else:
                     if self.alg['model_training_appr']=='once' and self.is_model_training_done==False : #and self.is_cost_learning_done==True:
                         train_model=True
@@ -117,12 +118,15 @@ class TS_Gibbs_Monotone_EU(): #EU with agent approx model
                         else:
                             train_model=False
 
+                if info['curr_round']==self.num_cost_learning+1:
+                    # print("logit model_para=",self.alg['model'].para_loc,self.alg['model'].para_shape)
+                    self.is_model_training_done=True
+                    train_model=True
+
                 if train_model:
                      self.alg['model'].fit()
 
-                if info['curr_round']==self.num_cost_learning:
-                    # print("logit model_para=",self.alg['model'].para_loc,self.alg['model'].para_shape)
-                    self.is_model_training_done=True
+                
 
 
             #-----------Update Reward Data---------
@@ -274,20 +278,36 @@ class TS_Gibbs_Monotone_EU(): #EU with agent approx model
                 self.model_para_sample=self.alg['model'].get_sample()
                 print(self.model_para_sample)
 
-                for i in range(0,self.num_optimiser):
-                    if i==0:
-                        x0=np.clip(self.previous_c,1e-6,1-(1e-6))
+                # ---------------- NEW PARALLELIZED OPTIMIZER BLOCK ----------------
+                def run_single_opt(i):
+                    if i == 0:
+                        x0 = np.clip(self.previous_c, 1e-6, 1 - (1e-6))
                     else:
-                        x0=np.clip(np.random.rand(self.player.num_agent,),0.01,0.9)
+                        x0 = np.clip(np.array(self.model_para_sample["loc"])+(2*(np.random.rand(self.player.num_agent,)-0.5)*np.array(self.model_para_sample["shape"])),1e-7,0.99)
 
-                    opt=sc.optimize.minimize(self.EU_value,x0=x0,bounds=bnds,args=(est_reward)) #,method="SLSQP"
-                    cost=opt.x
-                    EU=-opt.fun
-                    if cost is not None and EU>best_EU:
-                        best_EU=float(EU)
-                        best_cost=np.array(cost)
+                    # args must be a tuple: (est_reward,)
+                    opt = sc.optimize.minimize(self.EU_value, x0=x0, bounds=bnds, args=(est_reward,)) 
+                    return opt
 
-                self.previous_c=np.array(best_cost)
+                # n_jobs=-1 tells joblib to use all requested SLURM cores.
+                # backend="threading" prevents memory issues with complex objectives
+                results = Parallel(n_jobs=-1, backend="threading")(
+                    delayed(run_single_opt)(i) for i in range(self.num_optimiser)
+                )
+
+                best_EU = -math.inf
+                best_cost = np.ones((self.player.num_agent,))
+
+                # ---> CRITICAL FIX: Evaluate the parallel results <---
+                for opt in results:
+                    if opt is not None and (opt.success or opt.x is not None):
+                        EU = -opt.fun
+                        if EU > best_EU:
+                            best_EU = float(EU)
+                            best_cost = np.array(opt.x)
+
+                self.previous_c = np.array(best_cost)
+                # ------------------------------------------------------------------
 
                 if self.is_model_known:
                     self.previous_p = np.array(self.player.agent_policy.prob_accept(best_cost))
@@ -298,7 +318,7 @@ class TS_Gibbs_Monotone_EU(): #EU with agent approx model
 
             print("round=",info['curr_round'])
             print("est reward=",np.round(est_reward,4))
-            print("cost=",np.round(best_cost,4))
+            print("cost=",np.round(best_cost,4), "EU=",best_EU)
             
             if info['curr_round']==info['max_round']:
                 print("final incentive=",np.round(best_cost,4))

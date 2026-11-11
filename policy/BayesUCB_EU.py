@@ -13,6 +13,7 @@ import pytensor.tensor as pt
 import scipy as sc
 import math
 from poibin import PoiBin
+from joblib import Parallel, delayed
 
 class BayesUCB_EU(): #EU with agent approx model
     def __init__(self,type_arm,obj_style='UCB-mean',num_burnin_sweeps=0,
@@ -270,33 +271,52 @@ class BayesUCB_EU(): #EU with agent approx model
                     self.q = 1.0 - 1.0 / max(2, info['curr_round'])
 
                 
-                for i in range(0,self.num_optimiser):
-                    if i==0:
-                        x0=np.clip(self.previous_c,1e-6,1-(1e-6))
+                # ---------------- NEW PARALLELIZED OPTIMIZER BLOCK ----------------
+                def run_single_opt(i):
+                    if i == 0:
+                        x0 = np.clip(self.previous_c, 1e-6, 1 - (1e-6))
                     else:
-                        x0=np.clip(np.random.rand(self.player.num_agent,),0.01,0.9)
+                        x0 = np.clip(np.array(self.alg['model'].u_mean)+(2*(np.random.rand(self.player.num_agent,)-0.5)*np.array(self.alg['model'].s_mean)),1e-7,0.99)
 
-                    if self.obj_style=='UCB-mean':
-                        opt=sc.optimize.minimize(self.EU_value,x0=x0,bounds=bnds,args=(est_reward),tol=1E-12) #,method="SLSQP"
-                    elif self.obj_style=='UCB-UCB':
-                        opt=sc.optimize.minimize(self.opt_EU_value,x0=x0,bounds=bnds,args=(est_reward),tol=1E-12) #,method="SLSQP"
-                    elif self.obj_style=='LCB-LCB':
-                        opt=sc.optimize.minimize(self.pes_EU_value,x0=x0,bounds=bnds,args=(est_reward),tol=1E-12)
+                    # Note: Added a comma in args=(est_reward,) to ensure it passes as a tuple!
+                    if self.obj_style == 'UCB-mean':
+                        opt = sc.optimize.minimize(self.EU_value, x0=x0, bounds=bnds, args=(est_reward,), tol=1E-12)
+                    elif self.obj_style == 'UCB-UCB':
+                        opt = sc.optimize.minimize(self.opt_EU_value, x0=x0, bounds=bnds, args=(est_reward,), tol=1E-12)
+                    elif self.obj_style == 'LCB-LCB':
+                        opt = sc.optimize.minimize(self.pes_EU_value, x0=x0, bounds=bnds, args=(est_reward,), tol=1E-12)
+                    
+                    return opt
 
-                    cost=opt.x
-                    EU=-opt.fun
-                    if cost is not None and EU>best_EU:
-                        best_EU=float(EU)
-                        best_cost=np.array(cost)
+                # Run all restarts simultaneously
+                # We use backend="threading" here because we are just evaluating math functions,
+                # not spawning new PyMC chains. Threading shares memory perfectly!
+                results = Parallel(n_jobs=-1, backend="threading")(
+                    delayed(run_single_opt)(i) for i in range(self.num_optimiser)
+                )
 
-                self.previous_c=np.array(best_cost)
-            print("round=",self.curr_round)
-            print("est reward=",np.round(est_reward,4))
-            print("cost=",np.round(best_cost,4))
-            print("prob ucb=",np.round(self.alg['model'].prob_accept_ucb(cost,self.q,self.sub_sample_size, self.curr_round),4))
-            print("prob mean=",np.round(self.alg['model'].prob_accept(cost,loc=self.alg['model'].u_mean,shape=self.alg['model'].s_mean),4))
-            print("prob lcb=",np.round(self.alg['model'].prob_accept_ucb(cost,1-self.q,self.sub_sample_size, self.curr_round),4))
-            print("num reward=",self.num_reward)
+                best_EU = -math.inf
+                best_cost = np.ones((self.player.num_agent,))
+
+                # Evaluate the parallel results
+                for opt in results:
+                    if opt is not None and (opt.success or opt.x is not None):
+                        EU = -opt.fun
+                        if EU > best_EU:
+                            best_EU = float(EU)
+                            best_cost = np.array(opt.x)
+
+                self.previous_c = np.array(best_cost)
+                # ------------------------------------------------------------------
+
+
+            # print("round=",self.curr_round)
+            # print("est reward=",np.round(est_reward,4))
+            # print("cost=",np.round(best_cost,4))
+            # print("prob ucb=",np.round(self.alg['model'].prob_accept_ucb(best_cost,self.q,self.sub_sample_size, self.curr_round),4))
+            # print("prob mean=",np.round(self.alg['model'].prob_accept(best_cost,loc=self.alg['model'].u_mean,shape=self.alg['model'].s_mean),4))
+            # print("prob lcb=",np.round(self.alg['model'].prob_accept_ucb(best_cost,1-self.q,self.sub_sample_size, self.curr_round),4))
+            # print("num reward=",self.num_reward)
 
             # if info['curr_round']%1000==0: 
             

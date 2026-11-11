@@ -148,7 +148,7 @@ class MASA_model():
                     pm=PoiBin(np.array(self.agent_policy.prob_accept(x0)))
                     # print("p=",[round(float(pm.pmf(j)),3) for j in range(self.num_agent+1)])
                 else:
-                    x0=np.random.rand(self.num_agent,)/self.num_agent
+                    x0=np.clip(np.array(self.agent_policy.para_loc)+(2*(np.random.rand(self.num_agent,)-0.5)*np.array(self.agent_policy.para_shape)),1e-7,0.99)
                 opt=sc.optimize.minimize(self.EU_value,x0=x0,bounds=bnds,tol=1E-12)
                 
                 cost=opt.x 

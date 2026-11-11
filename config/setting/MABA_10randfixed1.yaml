@@ -1,0 +1,7 @@
+_target_ : MABA_model.MABA_model
+num_agent : 10 #provide practically uniform dist over increasing func
+agent_cost : 'random'
+agent_cost_dist : ['Beta',1.5,12.3]
+type : fixed-best-arm
+best_arm : 1
+init_seed_id : 0

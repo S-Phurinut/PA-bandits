@@ -4,11 +4,11 @@ num_cost_learning : 0 #10
 cost_alg : null #approx-D-optimal #uniformly-space #D-optimal
 est_reward: BayesUCB-Gibbs-monotone
 name : BayesUCB-EU
-num_optimiser : 16
+num_optimiser : 12
 is_reward_known : False
 model_training_appr : adaptive-log10 #10
 model_training_max_round_1step : 10
-model_training_max_round_step : 100
+model_training_max_round_step : 1000
 is_model_known : False #True
 prior : null #['beta',['fixed',3],['fixed',1]] #['beta',['linear',1,2],['fixed',1]]s
 

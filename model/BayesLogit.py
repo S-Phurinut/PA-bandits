@@ -73,7 +73,7 @@ class BayesLogit:
             self.s_LS=np.array(self.s_mean)
             for agent_id in range(self.num_agent):
                 self.u_LS[agent_id],self.s_LS[agent_id]=self.get_MAP_estimator(agent_id)
-            self.s_LS=np.clip(self.s_LS,1e-3,2)
+            self.s_LS=np.clip(self.s_LS,1e-5,2)
             print("MAP est=\n",self.u_LS,"\n",self.s_LS)
             
 
@@ -121,7 +121,7 @@ class BayesLogit:
             self.s_LS=np.array(self.s_mean)
             for agent_id in range(self.num_agent):
                 self.u_LS[agent_id],self.s_LS[agent_id]=self.get_MAP_estimator(agent_id)
-            self.s_LS=np.clip(self.s_LS,1e-3,2)
+            self.s_LS=np.clip(self.s_LS,1e-5,2)
             print("MAP est=\n",self.u_LS,"\n",self.s_LS)
             
             count_init=0
@@ -277,7 +277,7 @@ class BayesLogit:
         else: 
             s=self.s_sample
 
-        p_samples = (1/(1+np.exp(-(incentive - u) / s)))*(incentive>=self.buffer)
+        p_samples = expit((incentive - u) / s)*(incentive>=self.buffer)
 
         if len(p_samples.shape)==2:
             return p_samples.mean(axis=0).reshape(-1,)

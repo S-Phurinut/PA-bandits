@@ -113,40 +113,37 @@ class Laplace_Logit:
         return np.linalg.inv(H + eps * np.eye(2))
 
     def prob_accept(self, incentive):
-        p = np.zeros((self.num_agent,))
-        for agent in range(self.num_agent):
-            p[agent] = expit(
-                (incentive[agent] - self.para_loc[agent]) / self.para_shape[agent]
-            )
+        # 100x faster: Completely vectorized, no loops!
+        z = (incentive - self.para_loc) / self.para_shape
+        p = expit(z)
         return p
 
-
     def prob_accept_ucb(self, incentive, curr_round=None, delta=None):
-        p = np.zeros((self.num_agent,))
         c_t = self.get_c_t(curr_round, delta)
-
-        for agent in range(self.num_agent):
-            u = self.para_loc[agent]
-            s = self.para_shape[agent]
-
-            x = incentive[agent]
-
-            mean_logit = (x - u) / s
-
-            # gradient wrt (u, s)
-            grad = np.array([
-                -1.0 / s,
-                -(x - u) / (s**2)
-            ])
-
-            var = grad @ self.cov[agent] @ grad
-            std = np.sqrt(max(var, 1e-12))
-
-            p[agent] = expit(mean_logit + c_t * std)
-
-        print("agent", agent, "x", x, "u", u, "s", s,
-      "mean_logit", mean_logit, "std", std, "bonus", c_t * std)
         
+        # 1. Vectorize the arrays
+        u = self.para_loc
+        s = self.para_shape
+        x = incentive
+        
+        mean_logit = (x - u) / s
+        
+        # 2. Vectorize the Gradients. Shape becomes (num_agent, 2)
+        grad_u = -1.0 / s
+        grad_s = -(x - u) / (s**2)
+        grads = np.stack([grad_u, grad_s], axis=1)
+        
+        # 3. Einstein Summation: Multiply the (N,2) gradients with the (N,2,2) covariance matrices instantly!
+        var = np.einsum('ni,nij,nj->n', grads, self.cov, grads)
+        
+        # 4. Safe standard deviation
+        std = np.sqrt(np.maximum(var, 1e-12))
+        
+        # Optional: If you want to print stats for ALL agents, you can do it like this:
+        # print(f"x: {x}\nu: {u}\ns: {s}\nmean_logit: {mean_logit}\nstd: {std}\nbonus: {c_t * std}")
+        
+        # 5. Calculate and clip probabilities
+        p = expit(mean_logit + c_t * std)
         return np.clip(p, 1e-12, 1 - 1e-12)
 
 

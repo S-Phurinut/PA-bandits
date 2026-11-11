@@ -13,6 +13,7 @@ import pytensor.tensor as pt
 import scipy as sc
 import math
 from poibin import PoiBin
+from joblib import Parallel, delayed
 
 class gEU_Gibbs_Monotone(): #EU with agent approx model
     def __init__(self,type_arm,num_burnin_sweeps=0,
@@ -48,7 +49,10 @@ class gEU_Gibbs_Monotone(): #EU with agent approx model
         self.num_burnin_sweeps=num_burnin_sweeps
         self.init_sweep_appr=init_sweep_appr
         self.init_Gibb_sample=True
+        self.model_training_appr=self.alg.get("model_training_appr", "T")
         self.sub_sample_size=self.alg.get("sub_sample_size", None)
+        self.update_prior_during_cost_learning = self.alg.get('update_prior_during_cost_learning', True)
+        self.force_train_during_cost_learning = self.alg.get('force_train_during_cost_learning', True)
 
     def update_data(self,player):
         self.player=player
@@ -98,24 +102,30 @@ class gEU_Gibbs_Monotone(): #EU with agent approx model
             
         else:
             self.reset=False
-            if info['curr_round']>1 and self.is_model_known==False and self.need_model_training==True:
+            is_cost_learning_phase = info['curr_round'] <= self.num_cost_learning
+            force_train = self.force_train_during_cost_learning and is_cost_learning_phase
+            
+            # Modified gatekeeper: Enter if model is unknown OR if we are forcing the ablation study
+            if info['curr_round'] > 1 and self.need_model_training == True and (self.is_model_known == False or force_train):
                 train_model=False
-                if type(self.alg['model_training_appr'])==int:
-                    if (info['curr_round']-1)%self.alg['model_training_appr']==0 or info['curr_round']<=self.alg['model_training_max_round_1step'] :
+                if type(self.model_training_appr)==int:
+                    if (info['curr_round']-1)%self.model_training_appr==0 or info['curr_round']<=self.alg['model_training_max_round_1step'] :
                         train_model=True
                 else:
-                    if self.alg['model_training_appr']=='once' and self.is_model_training_done==False : #and self.is_cost_learning_done==True:
+                    if self.model_training_appr=='once' and self.is_model_training_done==False : #and self.is_cost_learning_done==True:
                         train_model=True
-                    elif self.alg['model_training_appr']=='T':
+                    elif self.model_training_appr=='stop-after-explore' and self.is_model_training_done==False : #and self.is_cost_learning_done==True:
+                        train_model=True    
+                    elif self.model_training_appr=='T':
                         train_model=True
-                    elif self.alg['model_training_appr']=="adaptive-log10":
+                    elif self.model_training_appr=="adaptive-log10":
                         refit_step=max(int(10**(math.floor(np.log10(info['curr_round']-1)))),1)
                         if info['curr_round']%min(refit_step,self.alg['model_training_max_round_step'])==0  or info['curr_round']<=self.alg['model_training_max_round_1step'] :
                             train_model=True
                         else:
                             train_model=False
                 
-                if info['curr_round']<=self.num_cost_learning:
+                if info['curr_round']<self.num_cost_learning:
                     train_model=True
 
                 if train_model:
@@ -132,10 +142,15 @@ class gEU_Gibbs_Monotone(): #EU with agent approx model
                 self.sum_reward[n]+=info['previous_reward']
                 self.num_reward[n]+=1
 
-                if info['previous_reward']>0:
-                    self.alpha[n]+=1
-                else:
-                    self.beta[n]+=1
+                is_from_cost_learning = (info['curr_round'] - 1) <= self.num_cost_learning
+
+                # Only update alpha/beta if it wasn't a cost learning round, 
+                # OR if the user explicitly allowed it during cost learning.
+                if not is_from_cost_learning or self.update_prior_during_cost_learning:
+                    if info['previous_reward']>0:
+                        self.alpha[n]+=1
+                    else:
+                        self.beta[n]+=1
 
 
         if info['curr_round']<=self.num_cost_learning:
@@ -269,21 +284,56 @@ class gEU_Gibbs_Monotone(): #EU with agent approx model
                 best_EU=-math.inf
                 best_cost=np.ones((self.player.num_agent,))
 
-                for i in range(0,self.num_optimiser):
-                    if i==0:
-                        x0=np.clip(self.previous_c,1e-6,1-(1e-6))
-                    else:
-                        x0=np.clip(np.random.rand(self.player.num_agent,),0.01,0.9)
+                # for i in range(0,self.num_optimiser):
+                #     if i==0:
+                #         x0=np.clip(self.previous_c,1e-6,1-(1e-6))
+                #     else:
+                #         x0=np.clip(np.random.rand(self.player.num_agent,),0.01,0.9)
 
-                    opt=sc.optimize.minimize(self.EU_value,x0=x0,bounds=bnds,args=(est_reward),tol=1E-12) #,method="SLSQP"
-                    cost=opt.x
-                    EU=-opt.fun
-                    if cost is not None and EU>best_EU:
-                        best_EU=float(EU)
-                        best_cost=np.array(cost)
+                #     opt=sc.optimize.minimize(self.EU_value,x0=x0,bounds=bnds,args=(est_reward),tol=1E-12) #,method="SLSQP"
+                #     cost=opt.x
+                #     EU=-opt.fun
+                #     if cost is not None and EU>best_EU:
+                #         best_EU=float(EU)
+                #         best_cost=np.array(cost)
+                # ---------------- NEW PARALLELIZED BLOCK ----------------
+                def run_single_opt(i):
+                    if i == 0:
+                        x0 = np.clip(self.previous_c, 1e-6, 1 - (1e-6))
+                    else:
+                        if self.is_model_known:
+                            x0 = np.clip(np.array(self.player.agent_policy.para_loc)+(2*(np.random.rand(self.player.num_agent,)-0.5)*np.array(self.player.agent_policy.para_shape)),1e-7,0.99)
+                        else:
+                            x0 = np.clip(np.array(self.alg['model'].para_loc)+(2*(np.random.rand(self.player.num_agent,)-0.5)*np.array(self.alg['model'].para_shape)),1e-7,0.99)
+
+                    # args must be a tuple: (est_reward,)
+                    opt = sc.optimize.minimize(self.EU_value, x0=x0, bounds=bnds, args=(est_reward,)) 
+                    return opt
+
+                # n_jobs=-1 tells joblib to use all requested SLURM cores.
+                # backend="threading" prevents pickling errors if your PyMC/CVXPY models are complex!
+                results = Parallel(n_jobs=-1, backend="threading")(
+                    delayed(run_single_opt)(i) for i in range(self.num_optimiser)
+                )
+
+                best_EU = -math.inf
+                best_cost = np.ones((self.player.num_agent,))
+
+                # Evaluate the parallel results
+                for opt in results:
+                    if opt.success or opt.x is not None:
+                        EU = -opt.fun
+                        if EU > best_EU:
+                            best_EU = float(EU)
+                            best_cost = np.array(opt.x)
+                # --------------------------------------------------------
 
                 self.previous_c=np.array(best_cost)
             if info['curr_round']%1000==0: print("num reward=",self.num_reward)
+
+            print("round=",info['curr_round'])
+            print("est reward=",np.round(est_reward,4))
+            print("cost=",np.round(best_cost,4), "EU=",best_EU)
             
             if info['curr_round']==info['max_round']:
                 print("final incentive=",np.round(best_cost,4))

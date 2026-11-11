@@ -1,5 +1,6 @@
 _target_ : MABA_model.MABA_model
 num_agent : 10
-agent_cost : [0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01]
+agent_cost : 'random'
+agent_cost_dist : ['Beta',1.5,12.3]
 type : null 
 init_seed_id : 0

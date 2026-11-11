@@ -11,7 +11,7 @@ is_cost_known : False #True
 
 refit_step : 100 #adaptive-log10
 refit_max_round_1step : 10 #20 
-refit_max_round_step : 2000
+refit_max_round_step : null
 
 min_sample_required : 0
 stopping_criteria : null

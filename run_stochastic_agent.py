@@ -1,3 +1,20 @@
+import os
+import uuid
+
+# 1. Safe WandB HPC settings
+os.environ["WANDB__SERVICE"] = "wandb-core"
+os.environ["WANDB_START_METHOD"] = "thread"
+
+# 2. Generate a unique string for this specific job's PyTensor cache
+unique_id = uuid.uuid4().hex
+
+# 3. Set PyTensor flags safely
+os.environ["PYTENSOR_FLAGS"] = (
+    f"base_compiledir=/tmp/pytensor_{unique_id},"
+    "verbosity=low"
+    # Note: I removed linker=py and optimizer=fast_compile 
+    # to let PyTensor use its default, highly-optimized C compiler.
+)
 import time
 import wandb
 import hydra
@@ -5,20 +22,6 @@ from omegaconf import OmegaConf
 import pandas as pd
 import sys
 import numpy as np
-import warnings
-warnings.filterwarnings('ignore')  # Suppress all warnings
-
-warnings.warn("This warning will be hidden")
-
-import os
-os.environ["WANDB__SERVICE"] = "wandb-core"
-os.environ["WANDB_START_METHOD"] = "thread"
-os.environ["PYTENSOR_FLAGS"] = (
-    "compiledir=/tmp/pytensor_unique,"
-    "verbosity=low"
-    "linker=py,"
-    "optimizer=fast_compile"
-)
 
 
 @hydra.main(version_base=None,config_path="config", config_name="main2")
@@ -202,25 +205,25 @@ def main(config):
                 avg_var_shape_array[sim,:]=np.mean(var_shape_array,axis=1)
 
         # #-------log mean and variance of data-------
-        mean_offered_incentive_array=np.mean(offered_incentive_array,axis=0)
-        sum_offered_incentive_array=np.sum(offered_incentive_array,axis=0)
-        sqsum_offered_incentive_array=np.sum(offered_incentive_array**2,axis=0)
-        mean_l1_dist_incentive_array=np.mean(l1_dist_incentive_array,axis=0)
-        sum_l1_dist_incentive_array=np.sum(l1_dist_incentive_array,axis=0)
-        sqsum_l1_dist_incentive_array=np.sum(l1_dist_incentive_array**2,axis=0)
-        mean_l2_dist_incentive_array=np.mean(l2_dist_incentive_array,axis=0)
-        sum_l2_dist_incentive_array=np.sum(l2_dist_incentive_array,axis=0)
-        sqsum_l2_dist_incentive_array=np.sum(l2_dist_incentive_array**2,axis=0)
-        mean_linf_dist_incentive_array=np.mean(linf_dist_incentive_array,axis=0)
-        sum_linf_dist_incentive_array=np.sum(linf_dist_incentive_array,axis=0)
-        sqsum_linf_dist_incentive_array=np.sum(linf_dist_incentive_array**2,axis=0)
+        # mean_offered_incentive_array=np.mean(offered_incentive_array,axis=0)
+        # sum_offered_incentive_array=np.sum(offered_incentive_array,axis=0)
+        # sqsum_offered_incentive_array=np.sum(offered_incentive_array**2,axis=0)
+        # mean_l1_dist_incentive_array=np.mean(l1_dist_incentive_array,axis=0)
+        # sum_l1_dist_incentive_array=np.sum(l1_dist_incentive_array,axis=0)
+        # sqsum_l1_dist_incentive_array=np.sum(l1_dist_incentive_array**2,axis=0)
+        # mean_l2_dist_incentive_array=np.mean(l2_dist_incentive_array,axis=0)
+        # sum_l2_dist_incentive_array=np.sum(l2_dist_incentive_array,axis=0)
+        # sqsum_l2_dist_incentive_array=np.sum(l2_dist_incentive_array**2,axis=0)
+        # mean_linf_dist_incentive_array=np.mean(linf_dist_incentive_array,axis=0)
+        # sum_linf_dist_incentive_array=np.sum(linf_dist_incentive_array,axis=0)
+        # sqsum_linf_dist_incentive_array=np.sum(linf_dist_incentive_array**2,axis=0)
 
-        mean_total_incentive_array=np.mean(total_incentive_array,axis=0)
-        sum_total_total_incentive_array=np.sum(total_incentive_array,axis=0)
-        sqsum_total_incentive_array=np.sum(total_incentive_array**2,axis=0)
-        mean_l1_dist_total_incentive_array=np.mean(l1_dist_total_incentive_array,axis=0)
-        sum_l1_dist_total_incentive_array=np.sum(l1_dist_total_incentive_array,axis=0)
-        sqsum_l1_dist_total_incentive_array=np.sum(l1_dist_total_incentive_array**2,axis=0)
+        # mean_total_incentive_array=np.mean(total_incentive_array,axis=0)
+        # sum_total_total_incentive_array=np.sum(total_incentive_array,axis=0)
+        # sqsum_total_incentive_array=np.sum(total_incentive_array**2,axis=0)
+        # mean_l1_dist_total_incentive_array=np.mean(l1_dist_total_incentive_array,axis=0)
+        # sum_l1_dist_total_incentive_array=np.sum(l1_dist_total_incentive_array,axis=0)
+        # sqsum_l1_dist_total_incentive_array=np.sum(l1_dist_total_incentive_array**2,axis=0)
 
         
         mean_regret_array=np.mean(regret_array,axis=0)
@@ -289,12 +292,12 @@ def main(config):
 
             if Agent_model.name=="bayes-logit":
                 wandb.log({ "round":t,
-                        "mean_offered_incentive":mean_offered_incentive_array[t],"sum_offered_incentive":sum_offered_incentive_array[t],"sqsum_offered_incentive":sqsum_offered_incentive_array[t],
-                        "mean_l1_dist_incentive":mean_l1_dist_incentive_array[t],"sum_l1_dist_incentive":sum_l1_dist_incentive_array[t],"sqsum_l1_dist_incentive":sqsum_l1_dist_incentive_array[t],
-                        "mean_l2_dist_incentive":mean_l2_dist_incentive_array[t],"sum_l2_dist_incentive":sum_l2_dist_incentive_array[t],"sqsum_l2_dist_incentive":sqsum_l2_dist_incentive_array[t],
-                        "mean_linf_dist_incentive":mean_linf_dist_incentive_array[t],"sum_linf_dist_incentive":sum_linf_dist_incentive_array[t],"sqsum_linf_dist_incentive":sqsum_linf_dist_incentive_array[t],
-                        "mean_total_incentive":mean_total_incentive_array[t],"sum_total_incentive":sum_total_total_incentive_array[t],"sqsum_total_incentive":sqsum_total_incentive_array[t],
-                        "mean_l1_dist_total_incentive":mean_l1_dist_total_incentive_array[t],"sum_l1_dist_total_incentive":sum_l1_dist_total_incentive_array[t],"sqsum_l1_dist_total_incentive":sqsum_l1_dist_total_incentive_array[t],
+                        # "mean_offered_incentive":mean_offered_incentive_array[t],"sum_offered_incentive":sum_offered_incentive_array[t],"sqsum_offered_incentive":sqsum_offered_incentive_array[t],
+                        # "mean_l1_dist_incentive":mean_l1_dist_incentive_array[t],"sum_l1_dist_incentive":sum_l1_dist_incentive_array[t],"sqsum_l1_dist_incentive":sqsum_l1_dist_incentive_array[t],
+                        # "mean_l2_dist_incentive":mean_l2_dist_incentive_array[t],"sum_l2_dist_incentive":sum_l2_dist_incentive_array[t],"sqsum_l2_dist_incentive":sqsum_l2_dist_incentive_array[t],
+                        # "mean_linf_dist_incentive":mean_linf_dist_incentive_array[t],"sum_linf_dist_incentive":sum_linf_dist_incentive_array[t],"sqsum_linf_dist_incentive":sqsum_linf_dist_incentive_array[t],
+                        # "mean_total_incentive":mean_total_incentive_array[t],"sum_total_incentive":sum_total_total_incentive_array[t],"sqsum_total_incentive":sqsum_total_incentive_array[t],
+                        # "mean_l1_dist_total_incentive":mean_l1_dist_total_incentive_array[t],"sum_l1_dist_total_incentive":sum_l1_dist_total_incentive_array[t],"sqsum_l1_dist_total_incentive":sqsum_l1_dist_total_incentive_array[t],
                         "mean_regret":mean_regret_array[t],"sum_regret":sum_regret_array[t],"sqsum_regret":sqsum_regret_array[t],
                         "mean_cum_regret":mean_cum_regret_array[t],"sum_cum_regret":sum_cum_regret_array[t],"sqsum_cum_regret":sqsum_cum_regret_array[t],
                         "mean_EU_regret":mean_EU_regret_array[t],"sum_EU_regret":sum_EU_regret_array[t],"sqsum_EU_regret":sqsum_EU_regret_array[t],
@@ -313,12 +316,12 @@ def main(config):
                         })
             else:
                 wandb.log({"round":t,
-                        "mean_offered_incentive":mean_offered_incentive_array[t],"sum_offered_incentive":sum_offered_incentive_array[t],"sqsum_offered_incentive":sqsum_offered_incentive_array[t],
-                        "mean_l1_dist_incentive":mean_l1_dist_incentive_array[t],"sum_l1_dist_incentive":sum_l1_dist_incentive_array[t],"sqsum_l1_dist_incentive":sqsum_l1_dist_incentive_array[t],
-                        "mean_l2_dist_incentive":mean_l2_dist_incentive_array[t],"sum_l2_dist_incentive":sum_l2_dist_incentive_array[t],"sqsum_l2_dist_incentive":sqsum_l2_dist_incentive_array[t],
-                        "mean_linf_dist_incentive":mean_linf_dist_incentive_array[t],"sum_linf_dist_incentive":sum_linf_dist_incentive_array[t],"sqsum_linf_dist_incentive":sqsum_linf_dist_incentive_array[t],
-                        "mean_total_incentive":mean_total_incentive_array[t],"sum_total_incentive":sum_total_total_incentive_array[t],"sqsum_total_incentive":sqsum_total_incentive_array[t],
-                        "mean_l1_dist_total_incentive":mean_l1_dist_total_incentive_array[t],"sum_l1_dist_total_incentive":sum_l1_dist_total_incentive_array[t],"sqsum_l1_dist_total_incentive":sqsum_l1_dist_total_incentive_array[t],
+                        # "mean_offered_incentive":mean_offered_incentive_array[t],"sum_offered_incentive":sum_offered_incentive_array[t],"sqsum_offered_incentive":sqsum_offered_incentive_array[t],
+                        # "mean_l1_dist_incentive":mean_l1_dist_incentive_array[t],"sum_l1_dist_incentive":sum_l1_dist_incentive_array[t],"sqsum_l1_dist_incentive":sqsum_l1_dist_incentive_array[t],
+                        # "mean_l2_dist_incentive":mean_l2_dist_incentive_array[t],"sum_l2_dist_incentive":sum_l2_dist_incentive_array[t],"sqsum_l2_dist_incentive":sqsum_l2_dist_incentive_array[t],
+                        # "mean_linf_dist_incentive":mean_linf_dist_incentive_array[t],"sum_linf_dist_incentive":sum_linf_dist_incentive_array[t],"sqsum_linf_dist_incentive":sqsum_linf_dist_incentive_array[t],
+                        # "mean_total_incentive":mean_total_incentive_array[t],"sum_total_incentive":sum_total_total_incentive_array[t],"sqsum_total_incentive":sqsum_total_incentive_array[t],
+                        # "mean_l1_dist_total_incentive":mean_l1_dist_total_incentive_array[t],"sum_l1_dist_total_incentive":sum_l1_dist_total_incentive_array[t],"sqsum_l1_dist_total_incentive":sqsum_l1_dist_total_incentive_array[t],
                         "mean_regret":mean_regret_array[t],"sum_regret":sum_regret_array[t],"sqsum_regret":sqsum_regret_array[t],
                         "mean_cum_regret":mean_cum_regret_array[t],"sum_cum_regret":sum_cum_regret_array[t],"sqsum_cum_regret":sqsum_cum_regret_array[t],
                         "mean_EU_regret":mean_EU_regret_array[t],"sum_EU_regret":sum_EU_regret_array[t],"sqsum_EU_regret":sqsum_EU_regret_array[t],

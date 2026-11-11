@@ -1,6 +1,7 @@
 import numpy as np
 import scipy as sc
 import math
+from scipy.special import expit
 
 class Logit():
     def __init__(self,**parameter):
@@ -17,7 +18,7 @@ class Logit():
     def prob_accept(self,incentive): #prob of accept distribution 
         p=np.zeros((self.num_agent,))
         for agent in range(self.num_agent):
-            p[agent]=1/(1+np.exp(-(incentive[agent]-self.para_loc[agent])/self.para_shape[agent]))
+            p[agent]=expit((incentive[agent]-self.para_loc[agent])/self.para_shape[agent])
         return p
     
     def return_response(self,incentive):
