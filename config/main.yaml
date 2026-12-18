@@ -1,8 +1,8 @@
 defaults:
   - _self_
-  - setting : MABA_10CaveUni #left
+  - setting : MABA_10randU #or randB
   - policy : TS #IPA_full #longEU
-  - reward_generator : bernoulli_cave_rand #dir #bernoulli_bounded_log #poly #bounded_log #mono_logistic
-num_sim : 10
+  - reward_generator : bernoulli_uni_first_inc #dir #bernoulli_bounded_log #poly #bounded_log #mono_logistic
+num_sim : 1000
 max_round : 10000
 wandb_mode : online

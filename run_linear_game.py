@@ -71,19 +71,6 @@ def main(config):
                     if "uniform" in list(config.reward_generator['mean_prob_constraint']):
                         if "increasing" in list(config.reward_generator['mean_prob_constraint']):
                             if "concave" in list(config.reward_generator['mean_prob_constraint']):
-                                # # Step 1: uniform on simplex sum_{j=1}^n z_j <= 1
-                                # z = np.random.dirichlet(np.ones(N + 1))[:-1]   # keep z_1,...,z_n
-
-                                # # Step 2: y_j = z_j / j
-                                # j = np.arange(1, N + 1)
-                                # y = z / j
-
-                                # # Step 3: decreasing slopes Delta_i = sum_{j=i}^n y_j
-                                # slopes = np.cumsum(y[::-1])[::-1]
-
-                                # # Step 4: function values
-                                # sampled_reward=np.cumsum(slopes)
-
                                 g = np.random.dirichlet([1]*(N+1))[:-1]
                                 slopes = np.sort(g)[::-1]
                                 sampled_reward = np.cumsum(slopes)
@@ -117,6 +104,29 @@ def main(config):
                             E=config.reward_generator['endpoint_dist'][1]
                         slopes = np.sort(g)[::-1]*E
                         sampled_reward = np.cumsum(slopes)
+
+                    elif "uniform-first-increasing" in list(config.reward_generator['mean_prob_constraint']):
+                        first = np.random.uniform(0.0, 1.0)
+                        later = np.sort(np.random.uniform(first, 1.0, size=N-1))
+                        sampled_reward = np.concatenate(([first], later))
+                    elif "uniform-first-concave" in list(config.reward_generator['mean_prob_constraint']):
+                        sampled_reward = np.empty(N)
+                        sampled_reward[0] = np.random.uniform(0.0, 1.0)
+                        previous_slope = sampled_reward[0]  # f_0 = 0
+                        for k in range(1, N):
+                            max_slope = max(0.0, min(previous_slope, 1.0 - sampled_reward[k-1]))
+                            slope = np.random.uniform(0.0, max_slope)
+                            sampled_reward[k] = sampled_reward[k-1] + slope
+                            previous_slope = slope
+                    elif "uniform-endpoint-increasing" in list(config.reward_generator['mean_prob_constraint']):
+                        endpoint = np.random.uniform(0.0, 1.0)
+                        earlier = np.sort(np.random.uniform(0.0, endpoint, size=N-1))
+                        sampled_reward = np.concatenate((earlier, [endpoint]))
+                    elif "uniform-endpoint-concave" in list(config.reward_generator['mean_prob_constraint']):
+                        endpoint = np.random.uniform(0.0, 1.0)
+                        slopes = np.sort(np.random.dirichlet(np.ones(N)))[::-1] * endpoint
+                        sampled_reward = np.cumsum(slopes)
+                        sampled_reward[-1] = endpoint 
 
                     sampled_reward=np.clip(sampled_reward,0,1)
                     Reward_generator.set_mean(mean=list(sampled_reward))

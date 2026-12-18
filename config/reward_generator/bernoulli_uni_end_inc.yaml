@@ -1,0 +1,7 @@
+_target_ : Reward_generator.Participation_based_Reward
+type_dist : Bernoulli
+mean_prob : null
+mean_prob_constraint : ["uniform-endpoint-increasing"]
+success_value : 1
+type : random
+

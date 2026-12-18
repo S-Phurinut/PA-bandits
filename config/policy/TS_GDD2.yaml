@@ -20,5 +20,5 @@ include_arm0 : True
 pymc_draws : 1000
 pymc_tune : 500
 pymc_target_accept : 0.95
-pymc_cores : 2
+pymc_cores : 1
 pymc_chains : 2

@@ -1,0 +1,12 @@
+_target_: policy.subset_ts.SubsetTS
+type_arm: subset-based
+name: Subset-TS
+
+num_cost_learning: log2T
+cost_alg: MultiBinSearch
+bandit_alg: TS
+
+is_reward_known: false
+is_cost_known: false
+min_sample_required: 0
+include_arm0: true
